@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VOXEL NEXUS</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Press Start 2P', system-ui; }
+  body { background: #3D1F00; color: #fff; }
+  #canvas { display: block; }
+
+  #menu {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    text-align: center; z-index: 200; width: 520px;
+  }
+  #menu h1 {
+    font-size: 46px; color: #FFFFFF; margin-bottom: 6px; line-height: 1.1;
+    text-shadow:
+      4px 4px 0 #000, -4px -4px 0 #000, 4px -4px 0 #000, -4px 4px 0 #000,
+      8px 8px 0 #555;
+    letter-spacing: 2px;
+  }
+  .splash {
+    color: #FFFF00; font-size: 16px; margin-bottom: 36px;
+    transform: rotate(-20deg);
+    text-shadow: 2px 2px 0 #3F3F00;
+  }
+  .menu-button {
+    display: block; width: 400px; margin: 4px auto; padding: 10px 0;
+    background: linear-gradient(180deg, #C0C0C0 0%, #8B8B8B 40%, #5A5A5A 100%);
+    border: 3px solid #000;
+    color: #E0E0E0;
+    font-family: 'Press Start 2P', system-ui;
+    font-size: 16px; cursor: pointer;
+    text-shadow: 2px 2px 0 #3F3F3F;
+  }
+  .menu-button:hover {
+    background: linear-gradient(180deg, #CFCFCF 0%, #A8A8A8 40%, #767676 100%);
+    color: #FFFFA0;
+    text-shadow: 2px 2px 0 #4F4F00;
+  }
+  .menu-button:active {
+    background: linear-gradient(180deg, #8B8B8B 0%, #5A5A5A 100%);
+    transform: translateY(1px);
+  }
+  #copyright {
+    position: fixed; bottom: 10px; left: 12px;
+    font-family: 'Press Start 2P', system-ui;
+    font-size: 11px; color: #AAAAAA;
+    text-shadow: 1px 1px 0 #000;
+    z-index: 200;
+  }
+  #loading { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; color: #fff; display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 300; font-family: 'Press Start 2P', system-ui; font-size: 20px; }
+  .loading-bar { width: 400px; height: 24px; border: 4px solid #fff; margin-top: 30px; overflow: hidden; }
+  .loading-fill { height: 100%; width: 0%; background: #00ff00; }
+  #hud { font-family: 'Press Start 2P', system-ui; font-size: 11px !important; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="menu">
+  <h1>VOXEL NEXUS</h1>
+  <div class="splash" id="splashText">biomes & gravity!</div>
+  <button class="menu-button" onclick="startSingleplayer()">Singleplayer</button>
+  <button class="menu-button" onclick="alert('WASD Move | Mouse Look | TAB Gravity Toggle | Space Fly/Jump | Click Build/Break')">Controls</button>
+  <button class="menu-button" onclick="alert('Coming soon!')">Settings</button>
+</div>
+
+<div id="copyright">© 2026 Voxel Nexus</div>
+
+<div id="loading">
+  <div>GENERATING WORLD...</div>
+  <div class="loading-bar"><div class="loading-fill" id="loadingFill"></div></div>
+</div>
+
+<div id="hud" style="display:none; position:fixed; top:20px; left:20px; background:rgba(0,0,0,0.7); padding:12px; border:3px solid #555;">
+  Pos: <span id="pos">0,0,0</span><br>Block: <span id="block">Grass</span><br>Mode: <span id="mode">Gravity</span>
+</div>
+
+<div id="crosshair" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); font-size:36px; color:#fff; text-shadow:0 0 8px #000; pointer-events:none;">+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/simplex-noise/2.4.0/simplex-noise.min.js"></script>
+
+<script>
+(function() {
+  // ── SPLASH TEXTS ──
+  var SPLASHES = [
+    'biomes & gravity!',
+    'now with textures!',
+    '8-bit forever!',
+    'also try Terraria!',
+    'diggy diggy hole!',
+    'block by block!',
+    'not Minecraft!',
+    'pixel perfect!',
+    'made with Three.js!',
+    'chunk yeah!',
+  ];
+  var splash = SPLASHES[Math.floor(Math.random() * SPLASHES.length)];
+  document.getElementById('splashText').textContent = splash;
+
+  // ── DIRT TILE BACKGROUND ──
+  var dirtC = document.createElement('canvas');
+  dirtC.width = 16; dirtC.height = 16;
+  var dirtCtx = dirtC.getContext('2d');
+  for (var y = 0; y < 16; y++) {
+    for (var x = 0; x < 16; x++) {
+      var r = Math.random();
+      if (r < 0.15) dirtCtx.fillStyle = '#2A1500';
+      else if (r < 0.35) dirtCtx.fillStyle = '#553000';
+      else if (r < 0.55) dirtCtx.fillStyle = '#4A2800';
+      else if (r < 0.70) dirtCtx.fillStyle = '#3D1F00';
+      else if (r < 0.85) dirtCtx.fillStyle = '#5A3A0A';
+      else dirtCtx.fillStyle = '#472600';
+      dirtCtx.fillRect(x, y, 1, 1);
+    }
+  }
+  document.body.style.backgroundImage = 'url(' + dirtC.toDataURL() + ')';
+  document.body.style.backgroundRepeat = 'repeat';
+
+  // ── TEXTURE ATLAS ──
+  var ATLAS_COLS = 5;
+  var ATLAS_ROWS = 2;
+  var TILE_SIZE = 16;
+  var ATLAS_W = ATLAS_COLS * TILE_SIZE;
+  var ATLAS_H = ATLAS_ROWS * TILE_SIZE;
+
+  function tileRect(col, row) {
+    return { x: col * TILE_SIZE, y: row * TILE_SIZE, w: TILE_SIZE, h: TILE_SIZE };
+  }
+
+  function drawGrassTop(ctx, col, row) {
+    var t = tileRect(col, row);
+    for (var py = 0; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        var r = Math.random();
+        if (r < 0.25) ctx.fillStyle = '#4B7A2E';
+        else if (r < 0.45) ctx.fillStyle = '#6DA044';
+        else if (r < 0.55) ctx.fillStyle = '#7DB854';
+        else if (r < 0.60) ctx.fillStyle = '#3D6A1C';
+        else ctx.fillStyle = '#5D8F3C';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+  }
+
+  function drawGrassSide(ctx, col, row) {
+    var t = tileRect(col, row);
+    for (var py = 0; py < 4; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        if (py === 0) ctx.fillStyle = '#6DA044';
+        else if (py === 1) ctx.fillStyle = '#5D8F3C';
+        else if (py === 2) ctx.fillStyle = '#4B7A2E';
+        else ctx.fillStyle = '#3D6A1C';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+    for (var px = 0; px < TILE_SIZE; px++) {
+      ctx.fillStyle = px % 3 === 0 ? '#3D6A1C' : '#6B4E10';
+      ctx.fillRect(t.x + px, t.y + 4, 1, 1);
+    }
+    for (var py = 5; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        var r = Math.random();
+        if (r < 0.3) ctx.fillStyle = '#6B4E10';
+        else if (r < 0.45) ctx.fillStyle = '#A07E1A';
+        else ctx.fillStyle = '#8B6914';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+  }
+
+  function drawGrass2Top(ctx, col, row) {
+    var t = tileRect(col, row);
+    for (var py = 0; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        var r = Math.random();
+        if (r < 0.25) ctx.fillStyle = '#2D5D0C';
+        else if (r < 0.45) ctx.fillStyle = '#4D7F2C';
+        else if (r < 0.55) ctx.fillStyle = '#5D8F3C';
+        else ctx.fillStyle = '#3D6F1C';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+  }
+
+  function drawGrass2Side(ctx, col, row) {
+    var t = tileRect(col, row);
+    for (var py = 0; py < 4; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        if (py === 0) ctx.fillStyle = '#4D7F2C';
+        else if (py <= 2) ctx.fillStyle = '#3D6F1C';
+        else ctx.fillStyle = '#2D5D0C';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+    for (var px = 0; px < TILE_SIZE; px++) {
+      ctx.fillStyle = px % 3 === 0 ? '#2D5D0C' : '#6B4E10';
+      ctx.fillRect(t.x + px, t.y + 4, 1, 1);
+    }
+    for (var py = 5; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        var r = Math.random();
+        if (r < 0.3) ctx.fillStyle = '#6B4E10';
+        else if (r < 0.45) ctx.fillStyle = '#A07E1A';
+        else ctx.fillStyle = '#8B6914';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+  }
+
+  function drawDirt(ctx, col, row) {
+    var t = tileRect(col, row);
+    for (var py = 0; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        var r = Math.random();
+        if (r < 0.2) ctx.fillStyle = '#5A3F0A';
+        else if (r < 0.45) ctx.fillStyle = '#6B4E10';
+        else if (r < 0.65) ctx.fillStyle = '#A07E1A';
+        else if (r < 0.75) ctx.fillStyle = '#B08D28';
+        else ctx.fillStyle = '#8B6914';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+  }
+
+  function drawStone(ctx, col, row) {
+    var t = tileRect(col, row);
+    for (var py = 0; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+    for (var i = 0; i < 30; i++) {
+      var px = Math.floor(Math.random() * TILE_SIZE);
+      var py = Math.floor(Math.random() * TILE_SIZE);
+      ctx.fillStyle = '#606060';
+      ctx.fillRect(t.x + px, t.y + py, 1 + Math.floor(Math.random() * 2), 1 + Math.floor(Math.random() * 2));
+    }
+    for (var i = 0; i < 15; i++) {
+      var px = Math.floor(Math.random() * TILE_SIZE);
+      var py = Math.floor(Math.random() * TILE_SIZE);
+      ctx.fillStyle = '#A0A0A0';
+      ctx.fillRect(t.x + px, t.y + py, 1, 1);
+    }
+    ctx.fillStyle = '#454545';
+    var cy1 = 5 + Math.floor(Math.random() * 4);
+    for (var px = 2; px < 13; px += Math.floor(Math.random() * 3) + 1) {
+      ctx.fillRect(t.x + px, t.y + cy1, 2 + Math.floor(Math.random() * 2), 1);
+    }
+    var cx1 = 7 + Math.floor(Math.random() * 4);
+    for (var py = 1; py < 14; py += Math.floor(Math.random() * 3) + 1) {
+      ctx.fillRect(t.x + cx1 + (Math.random() > 0.7 ? 1 : 0), t.y + py, 1, 2 + Math.floor(Math.random() * 2));
+    }
+    var dStart = 3 + Math.floor(Math.random() * 3);
+    for (var i = 0; i < 7; i++) {
+      var px = dStart + i;
+      var py = 3 + i + (Math.random() > 0.5 ? 0 : 1);
+      if (px < TILE_SIZE && py < TILE_SIZE) {
+        ctx.fillStyle = '#555555';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+  }
+
+  function drawLogTop(ctx, col, row) {
+    var t = tileRect(col, row);
+    var cx = 8, cy = 8;
+    ctx.fillStyle = '#9B7B50';
+    ctx.fillRect(t.x, t.y, TILE_SIZE, TILE_SIZE);
+    var rings = [
+      { rad: 7.5, color: '#8B6B40' },
+      { rad: 6.0, color: '#7A5430' },
+      { rad: 4.5, color: '#654321' },
+      { rad: 3.0, color: '#553015' },
+      { rad: 2.0, color: '#4A2F0A' },
+      { rad: 1.0, color: '#3A2005' },
+    ];
+    for (var py = 0; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        var dist = Math.sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+        for (var ri = 0; ri < rings.length; ri++) {
+          if (dist <= rings[ri].rad) {
+            ctx.fillStyle = rings[ri].color;
+            break;
+          }
+        }
+        for (var ri = 0; ri < rings.length; ri++) {
+          if (Math.abs(dist - rings[ri].rad) < 0.6) {
+            ctx.fillStyle = '#3A2005';
+            break;
+          }
+        }
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+  }
+
+  function drawLogSide(ctx, col, row) {
+    var t = tileRect(col, row);
+    ctx.fillStyle = '#654321';
+    ctx.fillRect(t.x, t.y, TILE_SIZE, TILE_SIZE);
+    for (var px = 0; px < TILE_SIZE; px += 2 + Math.floor(Math.random() * 2)) {
+      var w = 1 + Math.floor(Math.random() * 1);
+      for (var py = 0; py < TILE_SIZE; py++) {
+        if (Math.random() < 0.85) {
+          ctx.fillStyle = '#4A2F0A';
+          ctx.fillRect(t.x + px, t.y + py, w, 1);
+        }
+      }
+    }
+    for (var i = 0; i < 25; i++) {
+      var px = Math.floor(Math.random() * TILE_SIZE);
+      var py = Math.floor(Math.random() * TILE_SIZE);
+      ctx.fillStyle = '#7A5430';
+      ctx.fillRect(t.x + px, t.y + py, 1, 1);
+    }
+    for (var i = 0; i < 8; i++) {
+      var px = Math.floor(Math.random() * (TILE_SIZE - 2));
+      var py = Math.floor(Math.random() * (TILE_SIZE - 3));
+      ctx.fillStyle = '#2A1805';
+      ctx.fillRect(t.x + px, t.y + py, 1, 2 + Math.floor(Math.random() * 2));
+    }
+  }
+
+  function drawLeaves(ctx, col, row) {
+    var t = tileRect(col, row);
+    for (var py = 0; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        var r = Math.random();
+        if (r < 0.35) ctx.fillStyle = '#1F5F1F';
+        else if (r < 0.55) ctx.fillStyle = '#3D9D3D';
+        else if (r < 0.65) ctx.fillStyle = '#2D7D2D';
+        else if (r < 0.80) ctx.fillStyle = '#4DAE4D';
+        else ctx.fillStyle = '#5DBE5D';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+    for (var i = 0; i < 12; i++) {
+      var cx2 = 3 + Math.floor(Math.random() * 10);
+      var cy2 = 3 + Math.floor(Math.random() * 10);
+      ctx.fillStyle = '#0F3F0F';
+      ctx.fillRect(t.x + cx2, t.y + cy2, 2, 2);
+    }
+  }
+
+  function drawSand(ctx, col, row) {
+    var t = tileRect(col, row);
+    for (var py = 0; py < TILE_SIZE; py++) {
+      for (var px = 0; px < TILE_SIZE; px++) {
+        var r = Math.random();
+        if (r < 0.2) ctx.fillStyle = '#A09060';
+        else if (r < 0.4) ctx.fillStyle = '#D0C090';
+        else if (r < 0.65) ctx.fillStyle = '#B0A070';
+        else ctx.fillStyle = '#C2B280';
+        ctx.fillRect(t.x + px, t.y + py, 1, 1);
+      }
+    }
+  }
+
+  function createTextureAtlas() {
+    var canvas = document.createElement('canvas');
+    canvas.width = ATLAS_W;
+    canvas.height = ATLAS_H;
+    var ctx = canvas.getContext('2d');
+    drawGrassTop(ctx, 0, 0);
+    drawGrassSide(ctx, 1, 0);
+    drawGrass2Top(ctx, 2, 0);
+    drawGrass2Side(ctx, 3, 0);
+    drawDirt(ctx, 4, 0);
+    drawStone(ctx, 0, 1);
+    drawLogTop(ctx, 1, 1);
+    drawLogSide(ctx, 2, 1);
+    drawLeaves(ctx, 3, 1);
+    drawSand(ctx, 4, 1);
+    return canvas;
+  }
+
+  function getTextureIndex(blockId, faceNormal) {
+    var fy = faceNormal[1];
+    switch (blockId) {
+      case 1: if (fy === 1) return 0; if (fy === -1) return 4; return 1;
+      case 2: return 4;
+      case 3: return 5;
+      case 4: if (fy === 1 || fy === -1) return 6; return 7;
+      case 5: return 8;
+      case 6: return 9;
+      case 7: if (fy === 1) return 2; if (fy === -1) return 4; return 3;
+      default: return 4;
+    }
+  }
+
+  // ── GAME ──
+  var CONFIG = { CHUNK_SIZE: 32, CHUNK_HEIGHT: 128, RENDER_DISTANCE: 4, WORLD_SEED: 12345 };
+  var scene, camera, renderer, gameRunning = false;
+  var raycaster = new THREE.Raycaster();
+  var pointerLocked = false;
+  var mouseX = 0, mouseY = 0;
+  var flying = false;
+  var velocity = new THREE.Vector3(0, 0, 0);
+  var gravity = -35, jumpForce = 12, isGrounded = false;
+  var simplex = new SimplexNoise(CONFIG.WORLD_SEED);
+  var simplex2 = new SimplexNoise(CONFIG.WORLD_SEED + 1);
+  var BLOCKS = { 1:{name:'Grass'}, 2:{name:'Dirt'}, 3:{name:'Stone'}, 4:{name:'Log'}, 5:{name:'Leaves'}, 6:{name:'Sand'}, 7:{name:'Dark Grass'} };
+  var gameState = { chunks: {}, selectedBlockType: 1 };
+  var keys = {};
+  var sharedAtlasMaterial = null;
+
+  function Chunk(x, z) {
+    this.x = x;
+    this.z = z;
+    this.voxels = {};
+    this.group = new THREE.Group();
+    this.group.position.set(x * CONFIG.CHUNK_SIZE, 0, z * CONFIG.CHUNK_SIZE);
+    this.mesh = null;
+  }
+
+  Chunk.prototype.getKey = function(x, y, z) {
+    return Math.floor(x) + ',' + Math.floor(y) + ',' + Math.floor(z);
+  };
+
+  Chunk.prototype.setVoxel = function(x, y, z, id) {
+    if (y < 0 || y >= CONFIG.CHUNK_HEIGHT) return;
+    var key = this.getKey(x, y, z);
+    if (id === 0) delete this.voxels[key];
+    else this.voxels[key] = id;
+  };
+
+  Chunk.prototype.getVoxel = function(x, y, z) {
+    if (y < 0 || y >= CONFIG.CHUNK_HEIGHT) return 0;
+    return this.voxels[this.getKey(x, y, z)] || 0;
+  };
+
+  Chunk.prototype.generate = function() {
+    for (var lx = 0; lx < CONFIG.CHUNK_SIZE; lx++) {
+      for (var lz = 0; lz < CONFIG.CHUNK_SIZE; lz++) {
+        var wx = this.x * CONFIG.CHUNK_SIZE + lx;
+        var wz = this.z * CONFIG.CHUNK_SIZE + lz;
+        var biomeNoise = simplex2.noise2D(wx / 200, wz / 200);
+        var isBiome = biomeNoise > 0.3;
+        var h = Math.floor(50 + simplex.noise2D(wx / 80, wz / 80) * 30);
+        for (var y = 0; y < h; y++) {
+          if (y === h - 1) {
+            this.setVoxel(lx, y, lz, isBiome ? 7 : 6);
+          } else if (y > h - 4) {
+            this.setVoxel(lx, y, lz, 2);
+          } else {
+            this.setVoxel(lx, y, lz, 3);
+          }
+        }
+        if (isBiome && Math.random() < 0.12 && h > 45 && h < 100) {
+          this.placeTree(lx, h, lz);
+        }
+      }
+    }
+  };
+
+  Chunk.prototype.placeTree = function(lx, groundY, lz) {
+    var treeH = 5 + Math.floor(Math.random() * 3);
+    var baseY = groundY + 1;
+    if (baseY + treeH >= CONFIG.CHUNK_HEIGHT) return;
+    for (var i = 0; i < treeH; i++) this.setVoxel(lx, baseY + i, lz, 4);
+    var leafR = 3;
+    for (var y = baseY + treeH - 3; y <= baseY + treeH + 1; y++) {
+      for (var dx = -leafR; dx <= leafR; dx++) {
+        for (var dz = -leafR; dz <= leafR; dz++) {
+          var dist = Math.sqrt(dx * dx + dz * dz);
+          if (dist <= leafR + 0.5 && Math.random() < 0.7) {
+            this.setVoxel(lx + dx, y, lz + dz, 5);
+          }
+        }
+      }
+    }
+  };
+
+  Chunk.prototype.buildMesh = function() {
+    if (this.mesh) {
+      this.group.remove(this.mesh);
+      this.mesh.geometry.dispose();
+      this.mesh = null;
+    }
+    var pos = [], uv = [], idx = [], vc = 0;
+    var faces = [
+      { n: [1,0,0],  v: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]] },
+      { n: [-1,0,0], v: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] },
+      { n: [0,1,0],  v: [[0,1,0],[0,1,1],[1,1,1],[1,1,0]] },
+      { n: [0,-1,0], v: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
+      { n: [0,0,1],  v: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] },
+      { n: [0,0,-1], v: [[0,0,0],[1,0,0],[1,1,0],[0,1,0]] }
+    ];
+
+    for (var y = 0; y < CONFIG.CHUNK_HEIGHT; y++) {
+      for (var lz = 0; lz < CONFIG.CHUNK_SIZE; lz++) {
+        for (var lx = 0; lx < CONFIG.CHUNK_SIZE; lx++) {
+          var id = this.getVoxel(lx, y, lz);
+          if (!id) continue;
+          for (var fi = 0; fi < faces.length; fi++) {
+            var f = faces[fi];
+            var nx = lx + f.n[0], ny = y + f.n[1], nz = lz + f.n[2];
+            if (this.getVoxel(nx, ny, nz) !== 0) continue;
+            var base = vc;
+            var texIdx = getTextureIndex(id, f.n);
+            var tileCol = texIdx % ATLAS_COLS;
+            var tileRow = Math.floor(texIdx / ATLAS_COLS);
+            var u0 = tileCol / ATLAS_COLS;
+            var v0 = 1 - (tileRow + 1) / ATLAS_ROWS;
+            var u1 = (tileCol + 1) / ATLAS_COLS;
+            var v1 = 1 - tileRow / ATLAS_ROWS;
+            var uvCorners = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+            for (var vi = 0; vi < 4; vi++) {
+              pos.push(lx + f.v[vi][0], y + f.v[vi][1], lz + f.v[vi][2]);
+              uv.push(uvCorners[vi][0], uvCorners[vi][1]);
+            }
+            idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            vc += 4;
+          }
+        }
+      }
+    }
+    if (pos.length === 0) return;
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    this.mesh = new THREE.Mesh(geo, sharedAtlasMaterial);
+    this.group.add(this.mesh);
+  };
+
+  function checkCollision(pos) {
+    var cx = Math.floor(pos.x / CONFIG.CHUNK_SIZE);
+    var cz = Math.floor(pos.z / CONFIG.CHUNK_SIZE);
+    var lx = ((Math.floor(pos.x) % CONFIG.CHUNK_SIZE) + CONFIG.CHUNK_SIZE) % CONFIG.CHUNK_SIZE;
+    var lz = ((Math.floor(pos.z) % CONFIG.CHUNK_SIZE) + CONFIG.CHUNK_SIZE) % CONFIG.CHUNK_SIZE;
+    var y = Math.floor(pos.y);
+    var chunk = gameState.chunks[cx + ',' + cz];
+    return chunk && chunk.getVoxel(lx, y, lz) !== 0;
+  }
+
+  function updatePhysics(dt) {
+    if (flying) return;
+    velocity.y += gravity * dt;
+    velocity.y = Math.max(velocity.y, -50);
+    var footPos = camera.position.clone();
+    footPos.y -= 1.6;
+    isGrounded = checkCollision(footPos);
+    if (isGrounded) { velocity.y = 0; if (keys[' ']) velocity.y = jumpForce; }
+    var moveX = new THREE.Vector3(velocity.x * dt, 0, 0);
+    var moveZ = new THREE.Vector3(0, 0, velocity.z * dt);
+    var moveY = new THREE.Vector3(0, velocity.y * dt, 0);
+    if (!checkCollision(camera.position.clone().add(moveX))) camera.position.add(moveX);
+    if (!checkCollision(camera.position.clone().add(moveZ))) camera.position.add(moveZ);
+    if (!checkCollision(camera.position.clone().add(moveY))) camera.position.add(moveY);
+    else { velocity.y = 0; if (!isGrounded) isGrounded = true; }
+  }
+
+  function updateMovement(dt) {
+    var spd = (keys['shift'] ? 30 : 15) * dt;
+    if (flying) {
+      var fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), mouseX);
+      var rgt = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), mouseX);
+      if (keys['w']) camera.position.addScaledVector(fwd, spd);
+      if (keys['s']) camera.position.addScaledVector(fwd, -spd);
+      if (keys['a']) camera.position.addScaledVector(rgt, -spd);
+      if (keys['d']) camera.position.addScaledVector(rgt, spd);
+      if (keys[' ']) camera.position.y += spd;
+    } else {
+      var fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), mouseX);
+      var rgt = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), mouseX);
+      velocity.x = 0; velocity.z = 0;
+      if (keys['w']) { velocity.x += fwd.x * 20; velocity.z += fwd.z * 20; }
+      if (keys['s']) { velocity.x -= fwd.x * 20; velocity.z -= fwd.z * 20; }
+      if (keys['a']) { velocity.x -= rgt.x * 20; velocity.z -= rgt.z * 20; }
+      if (keys['d']) { velocity.x += rgt.x * 20; velocity.z += rgt.z * 20; }
+      updatePhysics(dt);
+    }
+  }
+
+  function updateChunks() {
+    var cx = Math.floor(camera.position.x / CONFIG.CHUNK_SIZE);
+    var cz = Math.floor(camera.position.z / CONFIG.CHUNK_SIZE);
+    for (var x = cx - CONFIG.RENDER_DISTANCE; x <= cx + CONFIG.RENDER_DISTANCE; x++) {
+      for (var z = cz - CONFIG.RENDER_DISTANCE; z <= cz + CONFIG.RENDER_DISTANCE; z++) {
+        var key = x + ',' + z;
+        if (!gameState.chunks[key]) {
+          var chunk = new Chunk(x, z);
+          chunk.generate();
+          chunk.buildMesh();
+          gameState.chunks[key] = chunk;
+          scene.add(chunk.group);
+        }
+      }
+    }
+  }
+
+  function getChunk(wx, wz) {
+    var cx = Math.floor(wx / CONFIG.CHUNK_SIZE);
+    var cz = Math.floor(wz / CONFIG.CHUNK_SIZE);
+    return gameState.chunks[cx + ',' + cz];
+  }
+
+  function setupInput() {
+    window.addEventListener('keydown', function(e) {
+      var key = e.key.toLowerCase();
+      keys[key] = true;
+      if (key === 'tab') { e.preventDefault(); flying = !flying; velocity.set(0,0,0); document.getElementById('mode').textContent = flying ? 'Flying' : 'Gravity'; }
+    });
+    window.addEventListener('keyup', function(e) { keys[e.key.toLowerCase()] = false; });
+    renderer.domElement.addEventListener('click', function() { renderer.domElement.requestPointerLock(); });
+    document.addEventListener('pointerlockchange', function() { pointerLocked = !!document.pointerLockElement; });
+    document.addEventListener('mousemove', function(e) {
+      if (!pointerLocked) return;
+      mouseX -= e.movementX * 0.002;
+      mouseY -= e.movementY * 0.002;
+      mouseY = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, mouseY));
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = mouseX;
+      camera.rotation.x = mouseY;
+    });
+    document.addEventListener('mousedown', function(e) {
+      if (!pointerLocked) return;
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      var hits = raycaster.intersectObjects(scene.children, true);
+      if (hits.length === 0) return;
+      var hit = hits[0], p = hit.point, n = hit.face.normal;
+      var bx = Math.floor(e.button === 0 ? p.x - n.x * 0.1 : p.x + n.x * 0.6);
+      var by = Math.floor(e.button === 0 ? p.y - n.y * 0.1 : p.y + n.y * 0.6);
+      var bz = Math.floor(e.button === 0 ? p.z - n.z * 0.1 : p.z + n.z * 0.6);
+      var chunk = getChunk(bx, bz);
+      if (chunk) {
+        var lx = ((bx % CONFIG.CHUNK_SIZE) + CONFIG.CHUNK_SIZE) % CONFIG.CHUNK_SIZE;
+        var lz = ((bz % CONFIG.CHUNK_SIZE) + CONFIG.CHUNK_SIZE) % CONFIG.CHUNK_SIZE;
+        chunk.setVoxel(lx, by, lz, e.button === 0 ? 0 : gameState.selectedBlockType);
+        chunk.buildMesh();
+      }
+    });
+  }
+
+  var lastTime = Date.now();
+  function animate() {
+    requestAnimationFrame(animate);
+    var now = Date.now();
+    var dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    if (gameRunning) {
+      updateMovement(dt);
+      updateChunks();
+      document.getElementById('pos').textContent = Math.floor(camera.position.x) + ',' + Math.floor(camera.position.y) + ',' + Math.floor(camera.position.z);
+    }
+    renderer.render(scene, camera);
+  }
+
+  function initGame() {
+    document.getElementById('menu').style.display = 'none';
+    document.getElementById('copyright').style.display = 'none';
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('hud').style.display = 'block';
+    document.getElementById('crosshair').style.display = 'block';
+
+    var atlasCanvas = createTextureAtlas();
+    var atlasTexture = new THREE.CanvasTexture(atlasCanvas);
+    atlasTexture.flipY = false;
+    atlasTexture.magFilter = THREE.NearestFilter;
+    atlasTexture.minFilter = THREE.NearestFilter;
+    atlasTexture.generateMipmaps = false;
+    atlasTexture.needsUpdate = true;
+    sharedAtlasMaterial = new THREE.MeshLambertMaterial({ map: atlasTexture, side: THREE.DoubleSide });
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x88ccff);
+    scene.fog = new THREE.Fog(0x88ccff, 150, 400);
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(256, 120, 256);
+    renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: false });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    scene.add(new THREE.DirectionalLight(0xffffff, 1.2));
+    scene.add(new THREE.AmbientLight(0xaaaaaa, 0.8));
+    setupInput();
+    updateChunks();
+    gameRunning = true;
+    animate();
+  }
+
+  window.startSingleplayer = function() {
+    var loading = document.getElementById('loading');
+    loading.style.display = 'flex';
+    var p = 0;
+    var timer = setInterval(function() {
+      p += Math.random() * 25;
+      if (p >= 100) p = 100;
+      document.getElementById('loadingFill').style.width = p + '%';
+      if (p >= 100) { clearInterval(timer); setTimeout(initGame, 300); }
+    }, 100);
+  };
+})();
+</script>
+</body>
+</html>

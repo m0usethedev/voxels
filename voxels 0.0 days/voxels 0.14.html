@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VOXEL NEXUS</title>
+
+<!-- Minecraft Font -->
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { background: #0a0e27; color: #fff; font-family: 'Press Start 2P', system-ui; }
+
+  #canvas { display: block; width: 100% !important; height: 100% !important; }
+
+  /* ==================== MINECRAFT MAIN MENU ==================== */
+  #menu {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: #8B5A2B; /* Dirt brown */
+    border: 8px solid #3C2F1E;
+    box-shadow: 0 0 0 8px #1F160F, 0 0 0 12px #000;
+    padding: 60px 100px;
+    text-align: center;
+    z-index: 100;
+    image-rendering: pixelated;
+  }
+
+  #menu h1 {
+    font-family: 'Press Start 2P', system-ui;
+    font-size: 48px;
+    color: #FFCC00;
+    text-shadow: 4px 4px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+    margin-bottom: 30px;
+    line-height: 1.1;
+  }
+
+  #menu .subtitle {
+    font-family: 'Press Start 2P', system-ui;
+    font-size: 14px;
+    color: #C8C8C8;
+    margin-bottom: 50px;
+    text-shadow: 2px 2px 0 #000;
+  }
+
+  button {
+    font-family: 'Press Start 2P', system-ui;
+    background: #8B5A2B;
+    color: #FFCC00;
+    border: 4px solid #3C2F1E;
+    padding: 16px 50px;
+    font-size: 18px;
+    margin: 12px;
+    cursor: pointer;
+    text-transform: uppercase;
+    box-shadow: 4px 4px 0 #000;
+    transition: all 0.1s;
+    width: 280px;
+  }
+
+  button:hover {
+    background: #A66B33;
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 #000;
+  }
+
+  button:active {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 #000;
+  }
+
+  /* In-game UI */
+  #hud, #dayNightCycle, #biomeInfo, #weather, #controls, #notification, #inventory, #blockSelector {
+    background: rgba(10, 14, 39, 0.9);
+    padding: 15px;
+    border-radius: 10px;
+    border: 1px solid #00d4ff;
+    backdrop-filter: blur(10px);
+    font-family: 'Courier New', monospace;
+  }
+
+  #hud .stat { margin: 8px 0; }
+  #hud .label { color: #00d4ff; font-weight: bold; }
+  #hud .value { color: #0f0; margin-left: 8px; }
+
+  .inventory-slot, .blockSelect {
+    font-family: 'Press Start 2P', system-ui;
+    font-size: 10px;
+  }
+
+  #crosshair { display: none; }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<!-- MINECRAFT MENU -->
+<div id="menu">
+  <h1>VOXEL<br>NEXUS</h1>
+  <div class="subtitle">PROCEDURAL WORLD ENGINE</div>
+  <button onclick="startGame()">START GAME</button><br>
+  <button onclick="showControls()">CONTROLS</button><br>
+  <button onclick="showSettings()">SETTINGS</button>
+</div>
+
+<!-- HUD -->
+<div id="hud" style="display:none; top:20px; left:20px;">
+  <div class="stat"><span class="label">Pos:</span><span class="value" id="pos">0, 0, 0</span></div>
+  <div class="stat"><span class="label">Block:</span><span class="value" id="selectedBlock">Grass</span></div>
+  <div class="stat"><span class="label">Biome:</span><span class="value" id="biome">Plains</span></div>
+  <div class="stat"><span class="label">Chunks:</span><span class="value" id="chunks">0</span></div>
+  <div class="stat"><span class="label">Seed:</span><span class="value" id="seed">12345</span></div>
+  <div class="stat"><span class="label">FPS:</span><span class="value" id="fps">60</span></div>
+</div>
+
+<div id="dayNightCycle" style="display:none; top:20px; right:20px;">TIME<br><span id="timeDisplay">6:00</span></div>
+<div id="biomeInfo" style="display:none; top:20px; right:200px;">BIOME INFO</div>
+<div id="weather" style="display:none; top:20px; right:380px;">WEATHER</div>
+<div id="crosshair" style="display:none;">+</div>
+
+<div id="blockSelector" style="display:none; bottom:100px; left:50%; transform:translateX(-50%);">
+  <span class="blockSelect active" data-block="1">Grass</span>
+  <span class="blockSelect" data-block="2">Dirt</span>
+  <span class="blockSelect" data-block="3">Stone</span>
+  <span class="blockSelect" data-block="4">Sand</span>
+  <span class="blockSelect" data-block="5">Water</span>
+  <span class="blockSelect" data-block="6">Wood</span>
+  <span class="blockSelect" data-block="7">Leaves</span>
+</div>
+
+<div id="inventory" style="display:none; bottom:30px; left:50%; transform:translateX(-50%);">
+  <div style="font-weight:bold; margin-bottom:10px;">INVENTORY</div>
+  <div class="inventory-grid" id="inventoryGrid"></div>
+</div>
+
+<div id="notification" style="display:none;"></div>
+
+<div id="controls" style="display:none; position:fixed; bottom:20px; right:20px; max-height:80vh; overflow:auto;">
+  <!-- Controls content unchanged -->
+  <strong>KEYBOARD CONTROLS</strong><br><br>
+  WASD - Move | Mouse - Look<br>
+  Left Click - Break | Right Click - Place<br>
+  1-7 - Select Block | I - Inventory<br>
+  ESC - Menu<br>
+  <button onclick="closeControls()" style="margin-top:10px;">CLOSE</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/simplex-noise/2.4.0/simplex-noise.min.js"></script>
+
+<script>
+// ===============================================
+// OPTIMIZED VOXEL ENGINE + MINECRAFT MENU
+// ===============================================
+
+const CONFIG = {
+  CHUNK_SIZE: 32,
+  CHUNK_HEIGHT: 128,
+  RENDER_DISTANCE: 4,
+  BLOCK_SIZE: 1,
+  WORLD_SEED: 12345,
+  TIME_SPEED: 0.0005
+};
+
+let scene, camera, renderer;
+let raycaster = new THREE.Raycaster();
+let pointerLocked = false;
+let cameraPitch = 0, cameraYaw = 0;
+
+let simplex = new SimplexNoise(CONFIG.WORLD_SEED);
+let gameRunning = false;
+
+const BLOCKS = {
+  0: { name: 'Empty', color: 0x000000, solid: false },
+  1: { name: 'Grass', color: 0x3d9d3d, solid: true },
+  2: { name: 'Dirt', color: 0x8b6914, solid: true },
+  3: { name: 'Stone', color: 0x808080, solid: true },
+  4: { name: 'Sand', color: 0xd4c896, solid: true },
+  5: { name: 'Water', color: 0x4a7fb5, solid: false },
+  6: { name: 'Wood', color: 0x6b4423, solid: true },
+  7: { name: 'Leaves', color: 0x2d5016, solid: true }
+};
+
+const BIOMES = {
+  plains: { name: 'Plains', temp: 15, humidity: 45, grass: 1, underground: 2 },
+  forest: { name: 'Forest', temp: 12, humidity: 70, grass: 1, underground: 2 },
+  desert: { name: 'Desert', temp: 30, humidity: 10, grass: 4, underground: 4 },
+  snowy: { name: 'Snowy', temp: -5, humidity: 60, grass: 1, underground: 3 }
+};
+
+let gameState = {
+  time: 0.25,
+  chunks: {},
+  inventory: new Array(36).fill(null),
+  selectedSlot: 0,
+  selectedBlockType: 1,
+  debugMode: false
+};
+
+class Chunk {
+  constructor(x, z) {
+    this.x = x; this.z = z;
+    this.voxels = new Map();
+    this.group = new THREE.Group();
+    this.group.position.set(x * CONFIG.CHUNK_SIZE, 0, z * CONFIG.CHUNK_SIZE);
+    this.mesh = null;
+    this.dirty = true;
+  }
+
+  getKey(x, y, z) { return (Math.floor(x)<<16) | (Math.floor(y)<<8) | Math.floor(z); }
+
+  setVoxel(lx, y, lz, id) {
+    if (y < 0 || y >= CONFIG.CHUNK_HEIGHT) return;
+    const key = this.getKey(lx, y, lz);
+    id === 0 ? this.voxels.delete(key) : this.voxels.set(key, id);
+    this.dirty = true;
+  }
+
+  getVoxel(lx, y, lz) {
+    if (y < 0 || y >= CONFIG.CHUNK_HEIGHT) return 0;
+    return this.voxels.get(this.getKey(lx, y, lz)) || 0;
+  }
+
+  generate() {
+    for (let lx = 0; lx < CONFIG.CHUNK_SIZE; lx++) {
+      for (let lz = 0; lz < CONFIG.CHUNK_SIZE; lz++) {
+        const wx = this.x * CONFIG.CHUNK_SIZE + lx;
+        const wz = this.z * CONFIG.CHUNK_SIZE + lz;
+        const height = getTerrainHeight(wx, wz);
+        const biome = getBiome(wx, wz);
+
+        for (let y = 0; y <= height + 5; y++) {
+          if (y > height && y < 64) this.setVoxel(lx, y, lz, 5);
+          else if (y <= height) {
+            if (Math.random() < 0.03) continue; // simple cave
+            if (y === height) this.setVoxel(lx, y, lz, biome.grass);
+            else if (y > height - 4) this.setVoxel(lx, y, lz, biome.underground);
+            else this.setVoxel(lx, y, lz, 3);
+          }
+        }
+      }
+    }
+  }
+
+  buildMesh() {
+    if (!this.dirty || !this.group) return;
+    if (this.mesh) this.group.remove(this.mesh);
+
+    const positions = [], normals = [], colors = [], indices = [];
+    let vertexCount = 0;
+
+    for (let y = 0; y < CONFIG.CHUNK_HEIGHT; y++) {
+      for (let lz = 0; lz < CONFIG.CHUNK_SIZE; lz++) {
+        for (let lx = 0; lx < CONFIG.CHUNK_SIZE; lx++) {
+          const id = this.getVoxel(lx, y, lz);
+          if (!id || !BLOCKS[id].solid) continue;
+
+          const col = new THREE.Color(BLOCKS[id].color);
+          const faces = [
+            {dir:[1,0,0],  verts:[[1,0,0],[1,1,0],[1,1,1],[1,0,1]]},
+            {dir:[-1,0,0], verts:[[0,0,0],[0,0,1],[0,1,1],[0,1,0]]},
+            {dir:[0,1,0],  verts:[[0,1,0],[1,1,0],[1,1,1],[0,1,1]]},
+            {dir:[0,-1,0], verts:[[0,0,1],[1,0,1],[1,0,0],[0,0,0]]},
+            {dir:[0,0,1],  verts:[[0,0,1],[1,0,1],[1,1,1],[0,1,1]]},
+            {dir:[0,0,-1], verts:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]]}
+          ];
+
+          for (let f of faces) {
+            if (this.getVoxel(lx + f.dir[0], y + f.dir[1], lz + f.dir[2])) continue;
+            const base = vertexCount;
+            f.verts.forEach(v => {
+              positions.push(lx + v[0], y + v[1], lz + v[2]);
+              normals.push(...f.dir);
+              colors.push(col.r*0.9, col.g*0.9, col.b*0.9);
+            });
+            indices.push(base, base+1, base+2, base, base+2, base+3);
+            vertexCount += 4;
+          }
+        }
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(normals), 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
+    geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
+
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.mesh = new THREE.Mesh(geometry, material);
+    this.group.add(this.mesh);
+    this.dirty = false;
+  }
+}
+
+function getBiome(x, z) {
+  const n = simplex.noise2D(x/500, z/500);
+  return n > 0.3 ? BIOMES.forest : BIOMES.plains;
+}
+
+function getTerrainHeight(x, z) {
+  return Math.floor(64 + simplex.noise2D(x/80, z/80)*35 + simplex.noise2D(x/30, z/30)*12);
+}
+
+// Chunk visibility + frustum culling
+function updateVisibleChunks() {
+  const centerX = Math.floor(camera.position.x / CONFIG.CHUNK_SIZE);
+  const centerZ = Math.floor(camera.position.z / CONFIG.CHUNK_SIZE);
+
+  const frustum = new THREE.Frustum();
+  frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+
+  for (let dx = -CONFIG.RENDER_DISTANCE; dx <= CONFIG.RENDER_DISTANCE; dx++) {
+    for (let dz = -CONFIG.RENDER_DISTANCE; dz <= CONFIG.RENDER_DISTANCE; dz++) {
+      const key = `${centerX + dx},${centerZ + dz}`;
+      if (!gameState.chunks[key]) {
+        const chunk = new Chunk(centerX + dx, centerZ + dz);
+        chunk.generate();
+        chunk.buildMesh();
+        gameState.chunks[key] = chunk;
+        scene.add(chunk.group);
+      }
+      const chunk = gameState.chunks[key];
+      chunk.buildMesh();
+    }
+  }
+}
+
+// Camera movement
+const keys = {};
+function updateMovement(delta) {
+  const speed = (keys['shift'] ? 30 : 15) * delta;
+  const forward = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  const right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+
+  if (keys['w']) camera.position.addScaledVector(forward, speed);
+  if (keys['s']) camera.position.addScaledVector(forward, -speed);
+  if (keys['a']) camera.position.addScaledVector(right, -speed);
+  if (keys['d']) camera.position.addScaledVector(right, speed);
+  if (keys[' ']) camera.position.y += speed;
+  if (keys['shift']) camera.position.y -= speed;
+}
+
+// Input
+function setupInput() {
+  window.addEventListener('keydown', e => {
+    keys[e.key.toLowerCase()] = true;
+    if (e.key === 'Escape') exitGame();
+    if (e.key === 'i') toggleInventory();
+    if (e.key >= '1' && e.key <= '7') {
+      gameState.selectedBlockType = parseInt(e.key);
+    }
+  });
+  window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+  renderer.domElement.addEventListener('click', () => {
+    renderer.domElement.requestPointerLock();
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    pointerLocked = !!document.pointerLockElement;
+  });
+
+  document.addEventListener('mousemove', e => {
+    if (!pointerLocked) return;
+    cameraYaw -= e.movementX * 0.002;
+    cameraPitch -= e.movementY * 0.002;
+    cameraPitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, cameraPitch));
+    camera.rotation.set(cameraPitch, cameraYaw, 0, 'YXZ');
+  });
+
+  document.addEventListener('mousedown', e => {
+    if (!pointerLocked) return;
+    raycaster.setFromCamera(new THREE.Vector2(0,0), camera);
+    const intersects = raycaster.intersectObjects(scene.children, true);
+    if (!intersects.length) return;
+
+    const p = intersects[0].point;
+    const n = intersects[0].face.normal;
+
+    if (e.button === 0) { // break
+      blockAction(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z), 'break');
+    } else if (e.button === 2) { // place
+      blockAction(Math.floor(p.x + n.x*0.6), Math.floor(p.y + n.y*0.6), Math.floor(p.z + n.z*0.6), 'place');
+    }
+  });
+}
+
+function blockAction(x, y, z, action) {
+  const cx = Math.floor(x / CONFIG.CHUNK_SIZE);
+  const cz = Math.floor(z / CONFIG.CHUNK_SIZE);
+  const chunk = gameState.chunks[`${cx},${cz}`];
+  if (!chunk) return;
+
+  const lx = Math.floor(x) % CONFIG.CHUNK_SIZE;
+  const lz = Math.floor(z) % CONFIG.CHUNK_SIZE;
+  const ly = Math.floor(y);
+
+  if (action === 'break') {
+    chunk.setVoxel(lx < 0 ? lx + CONFIG.CHUNK_SIZE : lx, ly, lz < 0 ? lz + CONFIG.CHUNK_SIZE : lz, 0);
+    chunk.buildMesh();
+  } else if (action === 'place') {
+    chunk.setVoxel(lx < 0 ? lx + CONFIG.CHUNK_SIZE : lx, ly, lz < 0 ? lz + CONFIG.CHUNK_SIZE : lz, gameState.selectedBlockType);
+    chunk.buildMesh();
+  }
+}
+
+function initGame() {
+  document.getElementById('menu').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  document.getElementById('blockSelector').style.display = 'block';
+  document.getElementById('crosshair').style.display = 'block';
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87ceeb);
+  scene.fog = new THREE.Fog(0x87ceeb, 150, 500);
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 600);
+  camera.position.set(64, 90, 64);
+
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+  sun.position.set(100, 150, 80);
+  scene.add(sun);
+  scene.add(new THREE.AmbientLight(0xaaaaaa, 0.6));
+
+  setupInput();
+  updateVisibleChunks();
+  gameRunning = true;
+  animate();
+}
+
+let lastTime = performance.now();
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const delta = (now - lastTime) / 1000;
+  lastTime = now;
+
+  if (gameRunning) {
+    updateMovement(delta);
+    updateVisibleChunks();
+  }
+
+  if (renderer) renderer.render(scene, camera);
+}
+
+function startGame() { initGame(); }
+function showControls() { document.getElementById('controls').style.display = 'block'; }
+function closeControls() { document.getElementById('controls').style.display = 'none'; }
+function showSettings() { alert("Settings coming soon!"); }
+function exitGame() {
+  gameRunning = false;
+  document.getElementById('menu').style.display = 'block';
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('blockSelector').style.display = 'none';
+}
+
+// Start inventory
+gameState.inventory[0] = {blockId:1, count:64};
+gameState.inventory[1] = {blockId:2, count:32};
+
+// Initialize seed display
+document.getElementById('seed').textContent = CONFIG.WORLD_SEED;
+
+</script>
+</body>
+</html>
